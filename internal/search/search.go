@@ -369,6 +369,7 @@ func (s *Service) Suggest(q string, limit int) ([]Suggestion, error) {
 	}
 	req := meili.SearchRequest{
 		Limit:                 int64(limit),
+		AttributesToSearchOn:  []string{"text"},
 		AttributesToRetrieve:  []string{"text"},
 		AttributesToHighlight: []string{"text"},
 		HighlightPreTag:       "<mark>",

@@ -166,7 +166,7 @@ for token setup and its scope.
 5. **Pick library folders:** open `http://localhost:8080`, go to **Admin → Library folders**, and
    select the folders to index (e.g. `movies` and `tv`; empty means the whole media root). Save,
    then click **Scan library**. Files outside the selected folders are pruned on scan.
-6. **Wait for indexing, then search** a line of dialogue. The UI shows suggestions as you type.
+6. **Wait for indexing, then search** a line of dialogue. In keyword search, add the movie or show name in the same box to narrow the results, for example `these pretzels Seinfeld`. The UI shows suggestions as you type.
 
 Optional compose profiles replace the default `app` service when your hardware has a GPU:
 
