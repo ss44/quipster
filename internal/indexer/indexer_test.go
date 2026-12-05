@@ -2,7 +2,9 @@ package indexer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -120,6 +122,13 @@ func TestEnsureSettingsExistingIndexSkipsCreate(t *testing.T) {
 	ix := New(newTestStore(t), f.url(), "")
 	if err := ix.EnsureSettings(); err != nil {
 		t.Fatalf("EnsureSettings: %v", err)
+	}
+	var settings struct{ SearchableAttributes []string }
+	if err := json.Unmarshal([]byte(f.patchBodies()[0]), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(settings.SearchableAttributes, []string{"text", "mediaTitle"}) {
+		t.Errorf("searchable attributes = %v, want text then title", settings.SearchableAttributes)
 	}
 	if f.calls("POST", "/indexes") != 0 {
 		t.Errorf("existing index must not be recreated, got %d create calls", f.calls("POST", "/indexes"))

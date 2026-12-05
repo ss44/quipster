@@ -134,7 +134,9 @@ func (ix *Indexer) EnsureSettings() error {
 		}
 	}
 	settings := meili.Settings{
-		SearchableAttributes: []string{"text"},
+		// mediaTitle contains the movie or series name on every chunk. Keep
+		// subtitle text first for queries that could also be a title.
+		SearchableAttributes: []string{"text", "mediaTitle"},
 		FilterableAttributes: []string{"mediaId", "showTitle", "year"},
 		SortableAttributes:   []string{"chunkStartSec"},
 		DisplayedAttributes:  []string{"id", "text", "mediaId", "mediaTitle", "showTitle", "season", "episode", "year", "chunkStartSec", "chunkEndSec"},
