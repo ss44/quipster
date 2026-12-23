@@ -19,6 +19,7 @@ import (
 	"quipster/internal/cache"
 	"quipster/internal/clips"
 	"quipster/internal/diagnostics"
+	"quipster/internal/editing"
 	"quipster/internal/events"
 	"quipster/internal/hardware"
 	"quipster/internal/indexer"
@@ -68,6 +69,9 @@ type config struct {
 	mcpEnabled     bool
 	mcpStdio       bool
 	mcpTokens      string
+	mcpPublicURL   string
+	mcpExportDir   string
+	mcpStdioExport bool
 	mcpRateLimit   int
 	mcpAllowAdmin  bool
 }
@@ -129,6 +133,9 @@ func loadConfig() config {
 		mcpEnabled:     envBool("MCP_ENABLED", false),
 		mcpStdio:       strings.EqualFold(strings.TrimSpace(os.Getenv("MCP_TRANSPORT")), "stdio"),
 		mcpTokens:      os.Getenv("MCP_TOKENS"),
+		mcpPublicURL:   envStr("MCP_PUBLIC_URL", ""),
+		mcpExportDir:   envStr("MCP_EXPORT_DIR", ""),
+		mcpStdioExport: envBool("MCP_STDIO_EXPORT", false),
 		mcpRateLimit:   envInt("MCP_RATE_LIMIT", mcp.DefaultRateLimit),
 		mcpAllowAdmin:  envBool("MCP_ALLOW_ADMIN", false),
 	}
@@ -293,15 +300,19 @@ func assembleApp(parent context.Context, cfg config, st *store.Store, ix *indexe
 	var mcpSrv *mcp.Server
 	if cfg.mcpEnabled && strings.TrimSpace(cfg.mcpTokens) != "" {
 		mcpTokens := mcp.ParseTokens(cfg.mcpTokens)
+		editor := editing.New(st, clipSvc, searchSvc, cfg.mcpPublicURL, cfg.mcpExportDir)
 		mcpSrv = mcp.New(mcp.Deps{
-			St: st, Search: searchSvc, Indexer: ix, Clips: clipSvc, Thumbs: thumbSvc,
+			Editor: editor,
+			St:     st, Search: searchSvc, Indexer: ix, Clips: clipSvc, Thumbs: thumbSvc,
 			Events: collector, Runner: runner, MediaDir: cfg.mediaDir, ClipWorkers: cfg.clipWorkers, Diagnostics: diag,
 		}, mcp.Config{
-			Tokens: mcpTokens, AllowAdmin: cfg.mcpAllowAdmin,
+			StdioExport: cfg.mcpStdioExport,
+			Tokens:      mcpTokens, AllowAdmin: cfg.mcpAllowAdmin,
 			RateLimit: cfg.mcpRateLimit, Version: version,
 		})
 		if cfg.role == "all" || cfg.role == "api" {
 			deps.MCP = mcpSrv.HTTPHandler()
+			deps.EditAssets = editor
 			log.Printf("mcp enabled at /mcp (%d token(s), admin tools %t)",
 				len(mcpTokens), cfg.mcpAllowAdmin)
 		}

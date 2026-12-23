@@ -231,6 +231,17 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL DEFAULT 0
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_nodes_status ON nodes(status)`,
+		`CREATE TABLE IF NOT EXISTS edit_records (
+            owner TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+            data TEXT NOT NULL, updated INTEGER NOT NULL,
+            PRIMARY KEY(owner,kind,name)
+        )`,
+		`CREATE INDEX IF NOT EXISTS idx_edit_recent ON edit_records(owner,kind,updated DESC)`,
+		`CREATE TABLE IF NOT EXISTS edit_shots (
+            owner TEXT NOT NULL, media_id INTEGER NOT NULL, mtime INTEGER NOT NULL,
+            start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, tags TEXT NOT NULL,
+            PRIMARY KEY(owner, media_id, start_ms)
+        )`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.writeDB.Exec(stmt); err != nil {

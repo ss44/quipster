@@ -144,6 +144,7 @@ func (s *Service) Search(q, show string, page, perPage int, mode string) (*Respo
 	req := meili.SearchRequest{
 		Query:                 q,
 		AttributesToHighlight: []string{"text"},
+		ShowRankingScore:      true,
 		HighlightPreTag:       "<mark>",
 		HighlightPostTag:      "</mark>",
 		HitsPerPage:           i64(perPage),

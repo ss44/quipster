@@ -29,6 +29,10 @@ func (s *Renderer) cut(ctx context.Context, key, src string, audioOrdinal, width
 
 	var path string
 	var err error
+	if IsEditorPreset(r.Mode) {
+		path, err = cutEditor(ctx, r.Mode, src, outBase, start, min(r.End+pad-start, s.cfg.MaxClipSec), audioOrdinal, report)
+		return path, strings.TrimPrefix(filepath.Ext(path), "."), err
+	}
 	switch r.Mode {
 	case "fast":
 		dur := (r.End + pad) - start
@@ -97,10 +101,10 @@ func (s *Renderer) RenderLocalWithSubtitles(ctx context.Context, src string, aud
 // RegisterRendered stores an externally rendered clip (from a worker node)
 // into the cache directory under the given cache key and records the cache
 // entry, exactly as a local render would have. The extension selects the
-// container; only mp4, mkv, and gif are accepted because those are the outputs
+// container; only mp4, mkv, mov, wav and gif are accepted because those are the outputs
 // the render paths produce.
 func (s *Service) RegisterRendered(key, ext string, r io.Reader) error {
-	if ext != "mp4" && ext != "mkv" && ext != "gif" {
+	if ext != "mp4" && ext != "mkv" && ext != "gif" && ext != "mov" && ext != "wav" {
 		return fmt.Errorf("unsupported clip container %q", ext)
 	}
 	outDir := filepath.Join(s.renderer.cfg.CacheDir, "clips")

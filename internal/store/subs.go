@@ -225,6 +225,11 @@ func (s *Store) cueAtIdx(mediaFileID int64, idx int) ([]Cue, error) {
 // ordered by cue index. A small epsilon avoids bleeding adjacent cues whose
 // timestamps touch the clip boundaries after millisecond rounding.
 func (s *Store) CuesBetween(mediaFileID int64, startSec, endSec float64) ([]Cue, error) {
+	return s.CueWindow(mediaFileID, startSec, endSec, -1)
+}
+
+// CueWindow limits materialization of dense subtitle tracks for interactive clients.
+func (s *Store) CueWindow(mediaFileID int64, startSec, endSec float64, limit int) ([]Cue, error) {
 	const eps = 0.005
 	lo, hi := startSec, endSec
 	if hi-lo > 4*eps {
@@ -232,7 +237,7 @@ func (s *Store) CuesBetween(mediaFileID int64, startSec, endSec float64) ([]Cue,
 		hi -= eps
 	}
 	rows, err := s.db.Query(`SELECT id, media_file_id, track_id, idx, start_sec, end_sec, text, COALESCE(chunk_id,0) FROM cues
-		WHERE media_file_id=? AND start_sec < ? AND end_sec > ? ORDER BY idx`, mediaFileID, hi, lo)
+		WHERE media_file_id=? AND start_sec < ? AND end_sec > ? ORDER BY idx LIMIT ?`, mediaFileID, hi, lo, limit)
 	if err != nil {
 		return nil, err
 	}

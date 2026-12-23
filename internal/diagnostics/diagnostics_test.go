@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -259,7 +260,15 @@ func TestBundleContentsAndPathRedaction(t *testing.T) {
 	if pathsErr != nil {
 		t.Fatalf("Bundle paths: %v", pathsErr)
 	}
-	if !bytes.Contains(withPaths, []byte("include")) && !bytes.Contains(withPaths, []byte("redacted")) {
+	archive, zipErr := zip.NewReader(bytes.NewReader(withPaths), int64(len(withPaths)))
+	if zipErr != nil {
+		t.Fatal(zipErr)
+	}
+	note, readErr := fs.ReadFile(archive, "README.txt")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !bytes.Contains(note, []byte("Media paths are included.")) {
 		t.Error("bundle README missing path note")
 	}
 }

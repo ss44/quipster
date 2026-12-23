@@ -16,6 +16,9 @@ func NewRenderer(cfg Config) *Renderer {
 // and optional burned-in subtitle style.
 func (s *Renderer) CacheKey(r Request) string {
 	mode := r.Mode
+	if IsEditorPreset(mode) {
+		mode += "|editor-v1"
+	}
 	switch mode {
 	case "preview":
 		mode += "|" + s.cfg.PreviewRes + "|" + s.cfg.CPUPreset
