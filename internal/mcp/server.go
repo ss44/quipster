@@ -23,6 +23,7 @@ import (
 
 	"quipster/internal/clips"
 	"quipster/internal/diagnostics"
+	"quipster/internal/editing"
 	"quipster/internal/events"
 	"quipster/internal/indexer"
 	"quipster/internal/jobs"
@@ -51,6 +52,7 @@ const DefaultRateLimit = 120
 //
 //nolint:govet // field grouping favors readability over optimal alignment.
 type Deps struct {
+	Editor      *editing.Service
 	Diagnostics *diagnostics.Collector
 	St          *store.Store
 	Search      *search.Service
@@ -68,10 +70,11 @@ type Deps struct {
 //
 //nolint:govet // field grouping favors readability over optimal alignment.
 type Config struct {
-	Tokens     map[string]string
-	AllowAdmin bool // master switch: admin tools also require the admin scope
-	RateLimit  int  // requests per minute per token; 0 applies the default
-	Version    string
+	StdioExport bool
+	Tokens      map[string]string
+	AllowAdmin  bool // master switch: admin tools also require the admin scope
+	RateLimit   int  // requests per minute per token; 0 applies the default
+	Version     string
 }
 
 // Server hands out one MCP server per granted token so tool visibility and
@@ -99,6 +102,9 @@ func New(deps Deps, cfg Config) *Server {
 	}
 	if deps.ClipWorkers <= 0 {
 		deps.ClipWorkers = 2
+	}
+	if deps.Editor == nil {
+		deps.Editor = editing.New(deps.St, deps.Clips, deps.Search, "", "")
 	}
 	return &Server{
 		deps:    deps,
@@ -190,7 +196,11 @@ func (s *Server) serverForRequest(r *http.Request) *mcpsdk.Server {
 // admin media scope; legacy admin diagnostics and mutations still require
 // Config.AllowAdmin. Explicit diagnostics grants are configured for HTTP tokens.
 func (s *Server) ConnectStdio(ctx context.Context) error {
-	srv := s.serverFor("stdio", ScopeAdmin)
+	scopes := ScopeAdmin
+	if s.cfg.StdioExport {
+		scopes += "+export"
+	}
+	srv := s.serverFor("stdio", scopes)
 	return srv.Run(ctx, &mcpsdk.StdioTransport{})
 }
 
@@ -211,7 +221,9 @@ func (s *Server) serverFor(id, scopes string) *mcpsdk.Server {
 	}, &mcpsdk.ServerOptions{
 		Instructions: "Search indexed dialog, resolve scenes, and render short clips. " +
 			"Search results carry chunkId values that feed get_scene_by_line; " +
-			"create_clip returns ready or queued status with a playback URL.",
+			"create_clip returns ready or queued status with a playback URL. " +
+			"For edits use get_capabilities, find_clips, get_storyboard, prepare_edit_assets and get_clip_status. " +
+			"Download ready assets under their supplied filenames before importing export_timeline into the editor.",
 	})
 	s.registerTools(srv, id, scopes)
 	if hasScope(scopes, ScopeRead) {
@@ -228,6 +240,7 @@ func (s *Server) serverFor(id, scopes string) *mcpsdk.Server {
 func (s *Server) registerTools(srv *mcpsdk.Server, token, scopes string) {
 	if hasScope(scopes, ScopeRead) {
 		s.addReadTools(srv, token)
+		s.addEditing(srv, token, scopes)
 	}
 	if hasScope(scopes, ScopeClip) {
 		s.addClipTools(srv, token)

@@ -10,6 +10,7 @@ import (
 
 	"quipster/internal/clips"
 	"quipster/internal/diagnostics"
+	"quipster/internal/editing"
 	"quipster/internal/events"
 	"quipster/internal/indexer"
 	"quipster/internal/jobs"
@@ -41,6 +42,7 @@ type Deps struct {
 	// zero means unlimited and is reported as such by the admin config.
 	CacheMaxBytes int64
 	Diagnostics   *diagnostics.Collector
+	EditAssets    *editing.Service
 	MCP           http.Handler   // Model Context Protocol endpoint at /mcp; nil disables it
 	Nodes         *nodes.Service // nil disables the worker-node endpoints
 }
@@ -76,7 +78,7 @@ func timeoutExceptStreams(d time.Duration) func(http.Handler) http.Handler {
 func Router(d Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.Logger)
+	r.Use(logExceptAssets)
 	r.Use(middleware.Recoverer)
 	r.Use(timeoutExceptStreams(5 * time.Minute))
 	r.Use(func(next http.Handler) http.Handler {
@@ -95,6 +97,10 @@ func Router(d Deps) http.Handler {
 	// shared request-id/logging/recoverer middleware still applied.
 	if d.MCP != nil {
 		r.Handle("/mcp", d.MCP)
+		if d.EditAssets != nil {
+			r.Get("/api/edit-assets/{key}", d.handleEditAsset)
+			r.Head("/api/edit-assets/{key}", d.handleEditAsset)
+		}
 	}
 
 	// Public read API

@@ -163,12 +163,18 @@ func validateSubtitles(r Request) error {
 	return err
 }
 
-// Validate checks clip parameters against SQLite and caps.
-func (s *Service) Validate(r Request) (*store.MediaFile, float64, error) {
+func validClipMode(r Request) bool {
 	switch r.Mode {
 	case "fast", "accurate", "preview", "gif":
-	default:
-		return nil, 0, fmt.Errorf("mode must be fast, preview, accurate or gif")
+		return true
+	}
+	return IsEditorPreset(r.Mode) && r.Subtitles == nil
+}
+
+// Validate checks clip parameters against SQLite and caps.
+func (s *Service) Validate(r Request) (*store.MediaFile, float64, error) {
+	if !validClipMode(r) {
+		return nil, 0, fmt.Errorf("unsupported mode or subtitle combination")
 	}
 	if err := validateSubtitles(r); err != nil {
 		return nil, 0, err
@@ -577,7 +583,7 @@ func runFFmpeg(ctx context.Context, args []string) error {
 
 // RunWithProgress renders a clip while reporting 0..1 progress (for async jobs).
 func (s *Service) RunWithProgress(ctx context.Context, r Request, report func(float64)) (string, string, error) {
-	if r.Mode != "accurate" && r.Mode != "gif" {
+	if r.Mode != "accurate" && r.Mode != "gif" && !IsEditorPreset(r.Mode) {
 		return s.Produce(ctx, r)
 	}
 	return s.produce(ctx, r, report)

@@ -30,6 +30,9 @@ func parseClipStreamRequest(q url.Values, defaultPadMs int) (clips.Request, erro
 		return clips.Request{}, errors.New("start and end required")
 	}
 	mode := q.Get("mode")
+	if clips.IsEditorPreset(mode) {
+		return clips.Request{}, errors.New("editor presets require queued edit assets")
+	}
 	if mode == "" {
 		mode = "fast"
 	}

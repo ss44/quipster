@@ -93,6 +93,7 @@ func clearConfigEnv(t *testing.T) {
 		"CLIP_WORKERS", "API_TOKEN", "CLIP_PAD_MS", "MAX_CLIP_SEC", "MAX_GIF_SEC", "CACHE_MAX_GB",
 		"LONG_CUT_SEC", "CLIP_PREVIEW_RES", "CLIP_ACCURATE_RES", "CLIP_GIF_RES", "CLIP_GIF_FPS", "CLIP_CPU_PRESET",
 		"SCAN_TIMEOUT", "EXTRACT_TIMEOUT", "PROBE_TIMEOUT",
+		"MCP_PUBLIC_URL", "MCP_EXPORT_DIR", "MCP_STDIO_EXPORT",
 		"MCP_ENABLED", "MCP_TRANSPORT", "MCP_TOKENS", "MCP_RATE_LIMIT", "MCP_ALLOW_ADMIN",
 	} {
 		t.Setenv(key, "")
@@ -292,5 +293,16 @@ func TestNewNodeServiceWiring(t *testing.T) {
 	}
 	if got.Version != version {
 		t.Errorf("Version = %q, want %q", got.Version, version)
+	}
+}
+
+func TestEditingEnvironment(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("MCP_PUBLIC_URL", "https://media.example")
+	t.Setenv("MCP_EXPORT_DIR", "/exports")
+	t.Setenv("MCP_STDIO_EXPORT", "1")
+	cfg := loadConfig()
+	if cfg.mcpPublicURL != "https://media.example" || cfg.mcpExportDir != "/exports" || !cfg.mcpStdioExport {
+		t.Fatal("missing editing configuration")
 	}
 }

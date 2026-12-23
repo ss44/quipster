@@ -10,6 +10,7 @@ import (
 
 	"quipster/internal/chunks"
 	"quipster/internal/clips"
+	"quipster/internal/editing"
 	"quipster/internal/indexer"
 	"quipster/internal/search"
 	"quipster/internal/store"
@@ -184,6 +185,7 @@ func (s *Server) processingStatus(_ context.Context, _ *mcpsdk.CallToolRequest, 
 //
 //nolint:govet // field grouping favors readability over optimal alignment.
 type quoteHit struct {
+	Score      float64 `json:"score"`
 	ChunkID    string  `json:"chunkId"`
 	Text       string  `json:"text"`
 	TextMarked string  `json:"textMarked,omitempty"`
@@ -216,6 +218,7 @@ type titleMatch struct {
 // toQuoteHit projects a search hit onto the agent-facing shape.
 func toQuoteHit(h search.Hit, highlight bool) quoteHit {
 	q := quoteHit{
+		Score:   h.Score,
 		ChunkID: h.ChunkID, Text: h.Text, MediaID: h.MediaID,
 		MediaTitle: h.MediaTitle, ShowTitle: h.ShowTitle,
 		Season: h.Season, Episode: h.Episode, Year: h.Year,
@@ -238,6 +241,7 @@ func toTitleMatch(t search.TitleMatch) titleMatch {
 // searchIn / searchOut are the search_quotes wire types. Highlight is a
 // pointer so an absent field keeps the default (highlighted text included).
 type searchIn struct {
+	Mode      string `json:"mode,omitempty" jsonschema:"auto, keyword, hybrid or semantic"`
 	Highlight *bool  `json:"highlight,omitempty" jsonschema:"include highlighted text (default true)"`
 	Query     string `json:"query" jsonschema:"dialog text to search for"`
 	Show      string `json:"show,omitempty" jsonschema:"restrict hits to this show title"`
@@ -246,23 +250,26 @@ type searchIn struct {
 }
 
 type searchOut struct {
-	Hits         []quoteHit   `json:"hits"`
-	TitleMatches []titleMatch `json:"titleMatches"`
-	TotalHits    int64        `json:"totalHits"`
-	TotalPages   int64        `json:"totalPages"`
-	Page         int          `json:"page"`
-	PerPage      int          `json:"perPage"`
+	Mode              string       `json:"mode"`
+	Hits              []quoteHit   `json:"hits"`
+	TitleMatches      []titleMatch `json:"titleMatches"`
+	TotalHits         int64        `json:"totalHits"`
+	TotalPages        int64        `json:"totalPages"`
+	Page              int          `json:"page"`
+	PerPage           int          `json:"perPage"`
+	SemanticAvailable bool         `json:"semanticAvailable"`
 }
 
 // searchQuotes wraps search.Service.Search so agents see exactly what the
 // REST search returns, including its stale-document filtering.
 func (s *Server) searchQuotes(_ context.Context, _ *mcpsdk.CallToolRequest, in searchIn) (*mcpsdk.CallToolResult, searchOut, error) {
-	resp, err := s.deps.Search.Search(in.Query, in.Show, in.Page, in.PerPage, "")
+	resp, err := s.deps.Search.Search(in.Query, in.Show, in.Page, in.PerPage, in.Mode)
 	if err != nil {
 		return nil, searchOut{}, fmt.Errorf("search unavailable: %w", err)
 	}
 	highlight := in.Highlight == nil || *in.Highlight
 	out := searchOut{
+		Mode: resp.Mode, SemanticAvailable: resp.SemanticAvailable,
 		TotalHits: resp.TotalHits, TotalPages: resp.TotalPages,
 		Page: resp.Page, PerPage: resp.PerPage,
 		Hits:         make([]quoteHit, 0, len(resp.Hits)),
@@ -568,11 +575,12 @@ type createClipIn struct {
 }
 
 type createClipOut struct {
-	Status      string  `json:"status"`
-	URL         string  `json:"url"`
-	CacheKey    string  `json:"cacheKey"`
-	JobID       int64   `json:"jobId,omitempty"`
-	DurationSec float64 `json:"durationSec"`
+	Asset       *editing.Asset `json:"asset,omitempty"`
+	Status      string         `json:"status"`
+	URL         string         `json:"url"`
+	CacheKey    string         `json:"cacheKey"`
+	JobID       int64          `json:"jobId,omitempty"`
+	DurationSec float64        `json:"durationSec"`
 }
 
 // createClip validates the request, serves cache hits instantly, queues long
@@ -598,6 +606,8 @@ func (s *Server) createClip(ctx context.Context, _ *mcpsdk.CallToolRequest, in c
 	} else if e != nil {
 		s.deps.Clips.Touch(key)
 		out.Status = "ready"
+		asset := s.deps.Editor.FromRequest(ctx, req, 0)
+		out.Asset = &asset
 		return nil, out, nil
 	}
 	// Long accurate cuts follow the REST behavior: hand the render to the job
@@ -620,12 +630,17 @@ func (s *Server) createClip(ctx context.Context, _ *mcpsdk.CallToolRequest, in c
 		return nil, createClipOut{}, perr
 	}
 	out.Status = "ready"
+	asset := s.deps.Editor.FromRequest(ctx, req, 0)
+	out.Asset = &asset
 	return nil, out, nil
 }
 
 // clipRequest normalizes tool input into a clips.Request, applying the mode
 // default and pad bounds shared with the REST stream endpoint.
 func (s *Server) clipRequest(in createClipIn) (clips.Request, error) {
+	if clips.IsEditorPreset(in.Mode) {
+		return clips.Request{}, errors.New("use prepare_edit_assets for editor presets")
+	}
 	req := clips.Request{MediaID: in.MediaID, Start: in.Start, End: in.End, Mode: in.Mode}
 	if req.Mode == "" {
 		req.Mode = "fast"

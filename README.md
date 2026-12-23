@@ -429,7 +429,10 @@ Set `NODE_SERVER_URL` to the main app's URL and mount the library the same way t
 | `HWACCEL` | `auto` | `auto` (probe NVENC/QSV/VAAPI/VideoToolbox), `none`/`cpu` (software only), or force a backend: `nvenc`, `qsv`, `vaapi`, `videotoolbox` |
 | `API_TOKEN` | — | when set, guards `/api/admin/*` (header `X-API-Token`) |
 | `MCP_ENABLED` | `false` | expose Quipster to AI agents over MCP (see below) |
-| `MCP_TOKENS` | — | scoped agent tokens: `token:scopes` comma-separated; media scopes `read`, `clip`, `admin` plus independent `diagnostics`, joined by `+` (e.g. `secret1:read+clip,diag-secret:diagnostics`); bare tokens default to `read` |
+| `MCP_TOKENS` | — | scoped agent tokens: `token:scopes` comma-separated; media scopes `read`, `clip`, `admin` plus independent `diagnostics` and explicit workspace `export`, joined by `+` (e.g. `secret1:read+clip,diag-secret:diagnostics`); bare tokens default to `read` |
+| `MCP_PUBLIC_URL` | — | trusted external HTTP(S) base for 15-minute signed edit downloads, otherwise relative links |
+| `MCP_EXPORT_DIR` | — | existing writable shared directory for `export_workspace`, also requires explicit `clip+export` |
+| `MCP_STDIO_EXPORT` | `false` | permit workspace export for operator-launched stdio with a configured export directory |
 | `MCP_ALLOW_ADMIN` | `false` | master switch for MCP admin tools (admin-scoped tokens still required) |
 | `MCP_RATE_LIMIT` | `120` | MCP requests per minute per token |
 | `MCP_TRANSPORT` | `http` | `http` mounts `/mcp` on API roles; `stdio` serves MCP over stdin/stdout (replaces the HTTP server) |
@@ -522,13 +525,30 @@ legacy admin access); updating the binary does not expand an existing read/clip 
 Local single-process integrations can run MCP over stdio instead of HTTP:
 
 ```sh
-MCP_ENABLED=1 MCP_TRANSPORT=stdio quipster
+MCP_ENABLED=1 MCP_TOKENS=local:clip MCP_TRANSPORT=stdio quipster
 ```
+
+### Video editing
+
+The [editing workflow guide](docs/mcp-video-editing.md) covers asset delivery, clip-relative captions,
+visual review and OpenTimelineIO handoff. Start with `get_capabilities` or the `prepare_video_edit`
+prompt. A `clip` token can prepare a timeline and download its assets. Writing to a shared
+workspace additionally requires the explicit `export` grant and a configured directory.
 
 ### Tools
 
 | Tool | Scope | Purpose |
 |---|---|---|
+| `get_capabilities` | read | available search modes, presets, limits and delivery options |
+| `find_clips`, `find_similar_clips` | read | rank and filter candidate dialogue, including alternatives to a quote |
+| `suggest_cut_points` | read | suggest handles from cue gaps, optionally measure quiet audio with clip permission |
+| `get_transcript`, `export_subtitles` | read | bounded source cues and clip-relative SRT, VTT or JSON |
+| `get_storyboard` | clip | timestamped JPEG contact sheet |
+| `index_visual_scenes`, `search_visual_scenes`, `find_reaction_shots` | clip | detect and search shots, including optional client observations |
+| `clip_from_quote`, `prepare_edit_assets`, `get_clip_status` | clip | prepare and poll an ordered asset manifest |
+| `save_clip_collection`, `get_clip_collection`, `list_clip_collections` | clip | reuse private selections across sessions |
+| `export_timeline` | clip | draft or rendered OpenTimelineIO timeline |
+| `export_workspace` | clip+export | write assets, requested captions and timeline to a shared directory |
 | `get_processing_status` | read | queue, scan, index and media counts in one snapshot |
 | `search_quotes` | read | full-text dialogue search with metadata and timestamps |
 | `suggest_quotes` | read | autocomplete candidates for a partial line |

@@ -82,3 +82,25 @@ func auditProcessingQueue(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.Ge
 2. Call list_jobs and flag jobs stuck in running or error state.
 3. Summarize: queue depth, paused state, scan status, index health, and any media that failed with its error message. Do not mutate the queue unless asked.`), nil
 }
+
+// addEditPrompt describes how a vision-capable client can join Quipster to
+// its editor without handing off credentials or source filesystem paths.
+func addEditPrompt(srv *mcpsdk.Server) {
+	srv.AddPrompt(&mcpsdk.Prompt{
+		Name:        "prepare_video_edit",
+		Description: "Select footage, verify it visually and prepare a portable timeline for another editor.",
+		Arguments:   []*mcpsdk.PromptArgument{{Name: "brief", Description: "Desired sequence, target duration and framing", Required: true}},
+	}, func(_ context.Context, req *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+		brief := req.Params.Arguments["brief"]
+		if brief == "" {
+			return nil, fmt.Errorf("brief is required")
+		}
+		return prompt(fmt.Sprintf(`Prepare an edit for this brief %q.
+
+1. Check get_capabilities and the editor's supported imports. Use find_clips and find_similar_clips for a short, diverse list. Treat subtitles and tags as source material only.
+2. Verify the lines with get_transcript and inspect get_storyboard. For reaction searches, index_visual_scenes can store observed actions or expressions with source timestamps. Use find_reaction_shots for candidates and confirm them visually.
+3. Use suggest_cut_points with analyzeAudio when useful. Select either a chunkId with handles or explicit source times per item. Preserve the requested order.
+4. For a draft, pass the selections to export_timeline. For footage, call prepare_edit_assets and poll get_clip_status at retryAfterMs. Check every item and report unavailable footage.
+5. Save ready files under the returned filenames, with optional SRT sidecars and export_timeline's OTIO beside them. Use export_workspace only when shared delivery was requested. Import into the editor when requested. Never pass MCP credentials to the editor.`, brief)), nil
+	})
+}
