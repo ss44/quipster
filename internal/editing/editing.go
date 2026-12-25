@@ -150,7 +150,7 @@ type Capabilities struct {
 // Capabilities reports available search modes and render and delivery options.
 func (s *Service) Capabilities(semantic, clip, export bool) Capabilities {
 	c := Capabilities{
-		SearchModes: []string{"keyword"}, Presets: []string{}, Delivery: []string{},
+		SearchModes: []string{"keyword", search.ModeReactions}, Presets: []string{}, Delivery: []string{},
 		Subtitles: []string{"srt", "vtt", "json"}, MaxTranscriptSec: 300,
 		CanClip: clip, VisualAnalysis: clip,
 	}

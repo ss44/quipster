@@ -25,7 +25,14 @@
         <span v-else-if="hit.year" class="episode">{{ hit.year }}</span>
       </div>
 
-      <p class="quote" v-html="hit.textMarked"></p>
+      <template v-if="hit.reaction">
+        <div class="reaction">
+          <strong>{{ hit.reaction.tag }}</strong>
+          <span>{{ REACTION_SOURCES[hit.reaction.source] }}</span>
+        </div>
+        <p class="quote">{{ hit.text }}</p>
+      </template>
+      <p v-else class="quote" v-html="hit.textMarked"></p>
 
       <ul v-if="context.length" class="context">
         <li v-for="line in context" :key="line.key">{{ line.text }}</li>
@@ -34,7 +41,7 @@
       <div class="foot">
         <span class="time">
           {{ timecode(hit.startSec) }} <span class="sep">–</span> {{ timecode(hit.endSec) }}
-          <span v-if="activeMode !== 'keyword' && hit.score" class="score">{{ matchPct(hit.score) }}</span>
+          <span v-if="!hit.reaction && activeMode !== 'keyword' && hit.score" class="score">{{ matchPct(hit.score) }}</span>
         </span>
         <div class="actions">
           <button type="button" class="btn-text" @click.stop="emit('open-clip', hit)">Clip</button>
@@ -52,7 +59,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { clipStreamURL, type Hit, type SearchMode } from '../../api'
-import { contextPreview, durationLabel, matchPct, pad, timecode } from '../../lib/search'
+import { REACTION_SOURCES, contextPreview, durationLabel, matchPct, pad, timecode } from '../../lib/search'
 
 const props = defineProps<{
   hit: Hit
@@ -63,7 +70,7 @@ const emit = defineEmits<{ (event: 'open-clip', hit: Hit): void }>()
 
 const context = computed(() => contextPreview(props.hit))
 const downloadUrl = computed(() =>
-  clipStreamURL(props.hit, props.hit.startSec, props.hit.endSec, 'fast', true),
+  clipStreamURL(props.hit, props.hit.startSec, props.hit.endSec, 'fast', true, props.hit.reaction ? 0 : undefined),
 )
 </script>
 
@@ -162,6 +169,25 @@ const downloadUrl = computed(() =>
   border-radius: 4px;
   padding: 0 5px;
   line-height: 17px;
+}
+.reaction {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.reaction strong {
+  background: var(--accent-soft);
+  color: var(--accent);
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reaction strong::first-letter {
+  text-transform: uppercase;
 }
 .quote {
   margin: 2px 0 0;

@@ -231,6 +231,22 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL DEFAULT 0
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_nodes_status ON nodes(status)`,
+		// Track replacement invalidates its derived observations. Never reuse a
+		// pass ID, even if a reprobe reuses every SQLite cue and track ID.
+		`CREATE TABLE IF NOT EXISTS reaction_passes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            track_id INTEGER NOT NULL REFERENCES subtitle_tracks(id) ON DELETE CASCADE,
+            stage TEXT NOT NULL, profile TEXT NOT NULL,
+            next_idx INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0,
+            retry_at INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(track_id,stage)
+        )`,
+		`CREATE TABLE IF NOT EXISTS reactions (
+            pass_id INTEGER NOT NULL REFERENCES reaction_passes(id) ON DELETE CASCADE,
+            idx INTEGER NOT NULL, tag TEXT NOT NULL, source TEXT NOT NULL,
+            PRIMARY KEY(pass_id,idx,tag)
+        )`,
+		`CREATE INDEX IF NOT EXISTS idx_reactions_tag ON reactions(tag,pass_id,idx)`,
 		`CREATE TABLE IF NOT EXISTS edit_records (
             owner TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
             data TEXT NOT NULL, updated INTEGER NOT NULL,

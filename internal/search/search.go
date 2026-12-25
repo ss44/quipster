@@ -25,24 +25,25 @@ type CueDTO struct {
 
 // Hit is a fully resolved search result joined back to SQLite metadata.
 type Hit struct {
-	ChunkID      string   `json:"chunkId"`
-	Text         string   `json:"text"`
-	TextMarked   string   `json:"textMarked"`
-	MediaTitle   string   `json:"mediaTitle"`
-	ShowTitle    string   `json:"showTitle"`
-	ThumbURL     string   `json:"thumbUrl"`
-	ContainerExt string   `json:"-"`
-	FilePath     string   `json:"-"`
-	Cues         []CueDTO `json:"cues"`
-	Before       []CueDTO `json:"contextBefore"`
-	After        []CueDTO `json:"contextAfter"`
-	MediaID      int64    `json:"mediaId"`
-	Season       int      `json:"season"`
-	Episode      int      `json:"episode"`
-	Year         int      `json:"year"`
-	StartSec     float64  `json:"startSec"`
-	EndSec       float64  `json:"endSec"`
-	Score        float64  `json:"score,omitempty"`
+	Reaction     *Evidence `json:"reaction,omitempty"`
+	ChunkID      string    `json:"chunkId"`
+	Text         string    `json:"text"`
+	TextMarked   string    `json:"textMarked"`
+	MediaTitle   string    `json:"mediaTitle"`
+	ShowTitle    string    `json:"showTitle"`
+	ThumbURL     string    `json:"thumbUrl"`
+	ContainerExt string    `json:"-"`
+	FilePath     string    `json:"-"`
+	Cues         []CueDTO  `json:"cues"`
+	Before       []CueDTO  `json:"contextBefore"`
+	After        []CueDTO  `json:"contextAfter"`
+	MediaID      int64     `json:"mediaId"`
+	Season       int       `json:"season"`
+	Episode      int       `json:"episode"`
+	Year         int       `json:"year"`
+	StartSec     float64   `json:"startSec"`
+	EndSec       float64   `json:"endSec"`
+	Score        float64   `json:"score,omitempty"`
 }
 
 // TitleMatch is a filename/title-level match used when no subtitle chunk hits
@@ -64,6 +65,7 @@ type TitleMatch struct {
 // SemanticAvailable tells clients whether the hybrid/semantic options exist
 // so the UI can show or hide the mode toggle.
 type Response struct {
+	ReactionPreview   []Hit        `json:"reactionPreview,omitempty"`
 	Query             string       `json:"query"`
 	Mode              string       `json:"mode"`
 	Hits              []Hit        `json:"hits"`
@@ -85,9 +87,10 @@ type Suggestion struct {
 // "auto": hybrid search when the Meilisearch embedder is configured, plain
 // keyword search otherwise.
 const (
-	ModeKeyword  = "keyword"
-	ModeHybrid   = "hybrid"
-	ModeSemantic = "semantic"
+	ModeReactions = "reactions"
+	ModeKeyword   = "keyword"
+	ModeHybrid    = "hybrid"
+	ModeSemantic  = "semantic"
 )
 
 // Service executes search and suggestion queries on behalf of the API layer.
@@ -141,6 +144,9 @@ func (s *Service) Search(q, show string, page, perPage int, mode string) (*Respo
 		SemanticAvailable: s.ix.EmbedderEnabled(),
 	}
 
+	if strings.EqualFold(strings.TrimSpace(mode), ModeReactions) {
+		return s.searchReactions(resp, show)
+	}
 	req := meili.SearchRequest{
 		Query:                 q,
 		AttributesToHighlight: []string{"text"},
@@ -177,6 +183,9 @@ func (s *Service) Search(q, show string, page, perPage int, mode string) (*Respo
 		if err := s.appendTitleMatches(resp, q, seenMedia); err != nil {
 			return nil, err
 		}
+	}
+	if mode == "" && page == 1 {
+		resp.ReactionPreview = s.previewReactions(q, show)
 	}
 	return resp, nil
 }

@@ -156,7 +156,26 @@ describe('SearchResults', () => {
     expect(wrapper.emitted('open-clip')).toHaveLength(1)
   })
 
-  it('reports mode changes only when semantic search is available', async () => {
+  it('previews reaction evidence without an embedder and opens the full results', async () => {
+    const candidate = hit({ reaction: { tag: 'offended', source: 'visual' }, text: '<i>How dare you!</i>' })
+    const wrapper = mount(SearchResults, {
+      props: {
+        query: 'offended', activeMode: 'keyword', page: 1, loading: false,
+        results: response({ hits: [], totalHits: 0, reactionPreview: [candidate] }),
+      },
+      global: { plugins: [vuetify] },
+    })
+    expect(wrapper.text()).toContain('AI · Visual')
+    expect(wrapper.text()).toContain('<i>How dare you!</i>')
+    expect(wrapper.find('.empty').exists()).toBe(false)
+    expect(wrapper.find('.icon-btn').attributes('href')).toContain('padMs=0')
+    await wrapper.find('.preview button').trigger('click')
+    expect(wrapper.emitted('set-mode')?.[0]).toEqual(['reactions'])
+    await wrapper.find('.scene-card').trigger('click')
+    expect(wrapper.emitted('open-clip')?.[0]).toEqual([candidate])
+  })
+
+  it('reports semantic mode changes when embeddings are available', async () => {
     const wrapper = mount(SearchResults, {
       props: {
         query: 'hello',

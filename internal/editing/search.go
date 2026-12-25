@@ -16,7 +16,7 @@ type Filter struct {
 	Show          string   `json:"show,omitempty"`
 	Title         string   `json:"title,omitempty"`
 	Kind          string   `json:"kind,omitempty" jsonschema:"movie or episode"`
-	Mode          string   `json:"mode,omitempty" jsonschema:"auto or keyword or semantic or hybrid"`
+	Mode          string   `json:"mode,omitempty" jsonschema:"auto, keyword, semantic, hybrid or reactions"`
 	ExcludeMedia  []int64  `json:"excludeMediaIds,omitempty"`
 	ExcludeChunks []string `json:"excludeChunkIds,omitempty"`
 	MinDuration   float64  `json:"minDurationSec,omitempty"`
@@ -38,24 +38,25 @@ type Filter struct {
 
 // Candidate includes editing metrics without internal media paths.
 type Candidate struct {
-	ChunkID   string          `json:"chunkId"`
-	Text      string          `json:"text"`
-	Title     string          `json:"title"`
-	Show      string          `json:"show"`
-	Before    []search.CueDTO `json:"contextBefore,omitempty"`
-	After     []search.CueDTO `json:"contextAfter,omitempty"`
-	MediaID   int64           `json:"mediaId"`
-	Season    int             `json:"season"`
-	Episode   int             `json:"episode"`
-	Start     float64         `json:"startSec"`
-	End       float64         `json:"endSec"`
-	Duration  float64         `json:"durationSec"`
-	Width     int             `json:"width"`
-	Height    int             `json:"height"`
-	Score     float64         `json:"score"`
-	Density   float64         `json:"wordsPerSec"`
-	GapBefore float64         `json:"cueGapBeforeSec"`
-	GapAfter  float64         `json:"cueGapAfterSec"`
+	Reaction  *search.Evidence `json:"reaction,omitempty"`
+	ChunkID   string           `json:"chunkId"`
+	Text      string           `json:"text"`
+	Title     string           `json:"title"`
+	Show      string           `json:"show"`
+	Before    []search.CueDTO  `json:"contextBefore,omitempty"`
+	After     []search.CueDTO  `json:"contextAfter,omitempty"`
+	MediaID   int64            `json:"mediaId"`
+	Season    int              `json:"season"`
+	Episode   int              `json:"episode"`
+	Start     float64          `json:"startSec"`
+	End       float64          `json:"endSec"`
+	Duration  float64          `json:"durationSec"`
+	Width     int              `json:"width"`
+	Height    int              `json:"height"`
+	Score     float64          `json:"score"`
+	Density   float64          `json:"wordsPerSec"`
+	GapBefore float64          `json:"cueGapBeforeSec"`
+	GapAfter  float64          `json:"cueGapAfterSec"`
 }
 
 // Results reports actual mode and pagination over the unfiltered shortlist.
@@ -91,7 +92,7 @@ func (f Filter) candidate(h search.Hit, m *store.MediaFile) (Candidate, bool) {
 		return Candidate{}, false
 	}
 	c := Candidate{
-		ChunkID: h.ChunkID, MediaID: h.MediaID, Start: h.StartSec, End: h.EndSec,
+		Reaction: h.Reaction, ChunkID: h.ChunkID, MediaID: h.MediaID, Start: h.StartSec, End: h.EndSec,
 		Duration: round(dur), Width: m.Width, Height: m.Height,
 		Title: m.Title, Show: m.ShowTitle, Season: m.Season, Episode: m.Episode,
 		Score: h.Score, Text: h.Text, Density: round(float64(len(strings.Fields(h.Text))) / dur),
@@ -126,7 +127,7 @@ func (s *Service) Find(f Filter, similar bool) (Results, error) {
 	if strings.TrimSpace(f.Query) == "" || len(f.Query) > 2048 || len(f.ExcludeChunks)+len(f.ExcludeMedia) > 200 {
 		return Results{}, errors.New("INVALID_SEARCH")
 	}
-	if !slices.Contains([]string{"", "movie", "episode"}, f.Kind) || !slices.Contains([]string{"", "auto", "keyword", "hybrid", "semantic"}, f.Mode) {
+	if !slices.Contains([]string{"", "movie", "episode"}, f.Kind) || !slices.Contains([]string{"", "auto", "keyword", "hybrid", "semantic", search.ModeReactions}, f.Mode) {
 		return Results{}, errors.New("INVALID_FILTER")
 	}
 	if f.Limit <= 0 {

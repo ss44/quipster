@@ -7,7 +7,10 @@ export interface CueDTO {
   text: string
 }
 
+export type ReactionSource = 'caption' | 'inferred' | 'model' | 'visual' | 'semantic'
+
 export interface Hit {
+  reaction?: { tag: string; source: ReactionSource }
   chunkId: string
   text: string
   textMarked: string
@@ -40,9 +43,10 @@ export interface TitleMatch {
 }
 
 /** Search retrieval mode; '' lets the server pick (hybrid when available). */
-export type SearchMode = 'keyword' | 'hybrid' | 'semantic' | ''
+export type SearchMode = 'keyword' | 'hybrid' | 'semantic' | 'reactions' | ''
 
 export interface SearchResponse {
+  reactionPreview?: Hit[]
   query: string
   page: number
   perPage: number
@@ -163,6 +167,37 @@ export interface AdminSnapshot {
   recentJobs: Job[] | null
   runningJobs: Job[] | null
   meiliUp: boolean
+}
+
+export interface ReactionModels {
+  url: string
+  textModel: string
+  visionModel: string
+  enabled: boolean
+  hasKey: boolean
+  fromEnvironment: boolean
+}
+
+export type ModelUpdate = Omit<ReactionModels, 'hasKey' | 'fromEnvironment'> & { apiKey?: string }
+
+export class AdminTokenRequired extends Error {}
+
+async function requestModels(token: string, update?: ModelUpdate): Promise<ReactionModels> {
+  const headers = new Headers()
+  if (token) headers.set('X-API-Token', token)
+  if (update) headers.set('Content-Type', 'application/json')
+  const res = await fetch('/api/admin/reaction-models', {
+    headers,
+    method: update ? 'PUT' : 'GET',
+    body: update ? JSON.stringify(update) : undefined,
+    redirect: 'error',
+  })
+  if (res.status === 401) throw new AdminTokenRequired('Enter a valid Quipster admin token.')
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || 'Could not access model settings.')
+  }
+  return res.json()
 }
 
 export interface AdminConfig {
@@ -369,6 +404,8 @@ export const api = {
     getJSON<{ cues: CueDTO[] }>(`/api/media/${mediaId}/cues?startIdx=${startIdx}&endIdx=${endIdx}`),
   scan: (root: string) =>
     fetch(`/api/admin/scan${root ? `?root=${encodeURIComponent(root)}` : ''}`, { method: 'POST' }).then((r) => r.json()),
+  reactionModels: (token: string) => requestModels(token),
+  saveReactionModels: (token: string, update: ModelUpdate) => requestModels(token, update),
   config: () => getJSON<AdminConfig>('/api/admin/config'),
   saveConfig: (folders: string[]) =>
     fetch('/api/admin/config', {

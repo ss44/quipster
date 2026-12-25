@@ -10,6 +10,7 @@ export default createRouter({
       redirect: '/admin/library',
       children: [
         { path: 'library', name: 'admin-library', component: () => import('./components/LibraryPanel.vue') },
+        { path: 'models', name: 'admin-models', component: () => import('./components/ModelsView.vue') },
         { path: 'diagnostics', name: 'admin-diagnostics', component: () => import('./components/DiagnosticsView.vue') },
         { path: 'nodes', name: 'admin-nodes', component: () => import('./components/NodesView.vue') },
       ],

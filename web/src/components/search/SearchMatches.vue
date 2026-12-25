@@ -4,7 +4,7 @@
     <ul class="match-list">
       <li v-for="match in matches" :key="match.mediaId" class="match-row">
         <span class="match-title">{{ match.label }}</span>
-        <span class="match-count">{{ match.count }} {{ match.count === 1 ? 'line' : 'lines' }}</span>
+        <span class="match-count">{{ match.count }} {{ reactions ? (match.count === 1 ? 'moment' : 'moments') : (match.count === 1 ? 'line' : 'lines') }}</span>
       </li>
     </ul>
   </section>
@@ -13,7 +13,7 @@
 <script setup lang="ts">
 import type { TitleMatchSummary } from '../../lib/search'
 
-defineProps<{ matches: TitleMatchSummary[] }>()
+defineProps<{ matches: TitleMatchSummary[]; reactions?: boolean }>()
 </script>
 
 <style scoped>

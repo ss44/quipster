@@ -91,6 +91,15 @@ describe('ClipModal custom start/end timing controls', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps the reaction lead-in even when the parent chunk spans other lines', async () => {
+    const reaction = { ...hit, reaction: { tag: 'offended', source: 'caption' }, startSec: 17.5, endSec: 25.75 }
+    window.dispatchEvent(new CustomEvent('open-clip', { detail: reaction }))
+    await flushPromises()
+    expect(previewParams().get('start')).toBe('17.500')
+    expect(previewParams().get('end')).toBe('25.750')
+    expect(previewParams().get('padMs')).toBe('0')
+  })
+
   it('nudges start and end beyond transcript bounds with padMs=0 and debounces preview reloads', async () => {
     // Initially locked to transcript cues [20, 35] with 250ms padding (effective 19.75..35.25).
     expect(previewParams().get('start')).toBe('20.000')

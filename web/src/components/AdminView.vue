@@ -5,6 +5,10 @@
         <v-icon icon="mdi-tune-variant" size="16" class="mr-1" />
         Library
       </RouterLink>
+      <RouterLink to="/admin/models" class="admin-tab" active-class="is-active">
+        <v-icon icon="mdi-brain" size="16" class="mr-1" />
+        AI models
+      </RouterLink>
       <RouterLink to="/admin/diagnostics" class="admin-tab" active-class="is-active">
         <v-icon icon="mdi-pulse" size="16" class="mr-1" />
         Diagnostics
@@ -50,7 +54,16 @@
 }
 @media (max-width: 640px) {
   .admin-tabs {
-    padding: 10px 14px 0;
+    padding: 10px 10px 0;
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .admin-tab {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .admin-tab :deep(.v-icon) {
+    display: none;
   }
 }
 </style>

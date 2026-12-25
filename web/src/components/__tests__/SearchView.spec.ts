@@ -229,6 +229,18 @@ describe('SearchView results', () => {
     expect(wrapper!.find('.scene-card').exists()).toBe(true)
   })
 
+  it('opens reaction search from the landing page without a configured embedder', async () => {
+    vi.mocked(api.search).mockResolvedValue(response({ mode: 'reactions', semanticAvailable: false }))
+    const router = await mountView('/')
+    const link = wrapper!.findAll('.reactions a').find((a) => a.text() === 'Clapping')!
+    await link.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'clapping', mode: 'reactions' })
+    expect(api.search).toHaveBeenLastCalledWith('clapping', '', 1, 'reactions')
+    expect(wrapper!.find('.mode-btn.active').text()).toBe('Reactions')
+    expect(wrapper!.text()).not.toContain('Semantic')
+  })
+
   it('switches retrieval mode through the route and refetches', async () => {
     vi.mocked(api.search).mockResolvedValue(response({ mode: 'semantic' }))
     const router = await mountView('/search?q=hello')

@@ -7,6 +7,15 @@
       and download or share the clip.
     </p>
 
+    <nav class="reactions" aria-label="Find a reaction">
+      <span>Find a reaction</span>
+      <RouterLink
+        v-for="term in REACTION_EXAMPLES"
+        :key="term"
+        :to="{ name: 'search', query: { mode: 'reactions', q: term.toLowerCase() } }"
+      >{{ term }}</RouterLink>
+    </nav>
+
     <QuoteGrid
       v-if="quotes.length || (loading && !examples.length)"
       :quotes="quotes"
@@ -48,6 +57,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import type { Quote } from '../../api'
+import { REACTION_EXAMPLES } from '../../lib/search'
 import QuoteGrid from './QuoteGrid.vue'
 
 defineProps<{
@@ -67,6 +77,27 @@ const emit = defineEmits<{
 .landing {
   max-width: 660px;
   margin: 9vh auto 0;
+}
+.reactions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 20px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.reactions a {
+  padding: 5px 10px;
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  text-decoration: none;
+}
+.reactions a:hover, .reactions a:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent-line);
 }
 .landing-title {
   font-size: clamp(26px, 3vw, 36px);

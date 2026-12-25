@@ -46,7 +46,7 @@
 - **Find the moment, not the title.** Search every spoken line of your library — sidecar or embedded English subtitles — instead of browsing filenames.
 - **Clip it on demand.** Lossless fast cuts, in-browser previews, or frame-accurate re-encodes are generated on the fly. No pre-rendering, no waiting for a batch job.
 - **Search by meaning.** Optional semantic (vector) search finds paraphrased dialogue when you do not remember the exact words.
-- **Local-first and private.** Your media never leaves your machine. One `docker compose up` brings up the app, the Meilisearch index, and the web UI.
+- **Local-first and private.** Default search and clipping stay on your machine. Optional models receive data at the endpoints you configure. One `docker compose up` brings up the app, the Meilisearch index, and the web UI.
 - **Uses your hardware.** Automatic GPU acceleration (NVENC → QuickSync → VAAPI → VideoToolbox) with a CPU fallback, so clips never fail on machines without a GPU.
 
 ## Screenshots
@@ -85,6 +85,8 @@ See **[SCREENSHOTS.md](SCREENSHOTS.md)** for the full gallery. Click any image f
 - **Subtitle dialogue search** — sidecar `.srt`/`.vtt` (English-tagged or untagged) preferred, else
   the first English embedded text track is extracted. Files with no English track are still
   findable by title.
+- **[Reaction search](#reaction-search)** finds moments like clapping, bewilderment or an
+  offended reply using caption directions, dialogue and optional AI analysis.
 - **Four clip modes** — `fast` (lossless stream-copy from the nearest keyframe), `preview`
   (low-bitrate H.264 transcode that always plays in the browser), `accurate`
   (frame-exact 720p re-encode with GPU/CPU fallback), and `gif` (looping social-friendly animated
@@ -293,6 +295,58 @@ operator-approved reindex for verified affected media rather than blindly resett
 whole library. See [the indexing/query audit](docs/indexing-query-audit.md) for measured
 query plans, trade-offs and remaining production measurements.
 
+### Reaction search
+
+Try **clapping**, **dumbfounded**, **offended** or **bewildered** in the search bar.
+**All** shows up to three reaction previews above ordinary dialogue results for recognized
+terms. Choose **Reactions** for the full list. Opening a result includes up to 2.5 seconds
+before the cue so you can see the response before the next line starts.
+
+| Result label | Evidence |
+|---|---|
+| Captioned | A direction such as `[audience applauds]` or `(laughs)` names the action. It may happen off screen. |
+| Inferred from words | A phrase such as “How dare you?” or a related sound such as `[gasps]` suggests a reaction. |
+| Similar dialogue | With embeddings enabled, a short result list can include related dialogue from Meilisearch. |
+| AI · Transcript | An optional text model inferred a reaction from nearby lines and their timing. |
+| AI · Visual | An optional vision model identified an expression or gesture in sampled frames. |
+
+On upgrade, Quipster automatically creates two new SQLite tables for reaction tags and analysis
+progress. Existing subtitles and search documents stay in place. No manual reindex is needed.
+One local worker on the `all` or `worker` role gradually backfills indexed titles through
+low-priority `reactions` jobs. The built-in rules read existing SQLite cues without rescanning
+videos, regenerating embeddings or calling a model. Jobs respect queue pause and resume.
+Caption coverage depends on the selected subtitle track. A silent moment without a transcript
+clue can be missed. Preview the clip to check the result.
+
+#### Optional reaction models
+
+Open **Admin → AI models** to configure reaction search. Enter the full OpenAI-compatible
+chat completions URL, an optional provider API key and one or both model IDs. The endpoint
+must be reachable from the worker. Leave **Enable AI analysis for the library** unchecked
+to save the configuration without starting paid requests. You can enable or disable analysis
+later on this page. No restart is required. An in-flight request may finish after disabling.
+
+The admin UI writes settings to SQLite, including any API key you enter. Protect database files
+and backups, and [restrict admin access](#deployment-access-control). The API only reports
+whether a key is set. Changing the URL clears the old credential. Saving with a blank key
+keeps it for the same URL unless you select **Remove the current key**.
+
+Existing deployments may continue using `REACTIONS_URL`, `REACTIONS_API_KEY`,
+`REACTIONS_TEXT_MODEL` and `REACTIONS_VISION_MODEL`. These settings apply until the first UI
+save. An environment model name enables its stage automatically. An unchanged environment
+key remains in the environment, so configure the same defaults on separate API and worker
+processes if using this option. Semantic search embeddings have independent settings.
+
+**Enabling a model starts analysis across the indexed library.** A remote endpoint may
+charge for requests and will receive the selected media content. Use a trusted local
+endpoint to keep that content private. Quipster sends overlapping subtitle windows to the
+text model. The vision model receives six-frame JPEG storyboards only around candidates
+from caption rules, phrase matching or transcript analysis. It must accept image data URLs.
+Quipster stores tags and progress in SQLite and discards the images. Changing the URL or a
+model name schedules a new pass for the affected stages. Disabling analysis retains cached results.
+Replacing a subtitle track clears its derived results. Private MCP storyboard annotations
+remain separate from library search.
+
 ### Semantic (vector) search
 
 Quipster can search dialogue by meaning, not just exact words. Meilisearch generates the vectors
@@ -476,15 +530,21 @@ switch. These settings do not change the no-auth local default.
 
 - `GET /api/health` — also reports `semantic` (embedder configured)
 - `GET /api/suggest?q=` — autocomplete (limit 8, `<mark>` highlight)
-- `GET /api/search?q=&show=&page=[&mode=keyword|hybrid|semantic]` — chunk hits + media meta + cue
+- `GET /api/search?q=&show=&page=[&mode=keyword|hybrid|semantic|reactions]` — chunk hits + media meta + cue
   timestamps; the response echoes the executed `mode` and `semanticAvailable` (hybrid/semantic fall
   back to keyword when no embedder is configured)
+- `GET /api/search?q=clapping&mode=reactions` returns hits with `reaction.tag` and
+  `reaction.source` (`caption`, `inferred`, `model`, `visual` or `semantic`). Use the result's
+  `startSec` and `endSec` with `padMs=0` to preserve the suggested cut. The `chunkId` identifies
+  the parent dialogue chunk. Automatic first-page searches can also include `reactionPreview`.
 - `GET /api/media`, `GET /api/media/{id}`
 - `GET /api/thumb/{mediaId}?t=&w=` — JPEG, 5s-bucketed cache
 - `GET /api/chunks/{mediaId}:{startCueIdx}-{endCueIdx}` — chunk + cues for the clip modal
 - `GET /api/clips/stream?mediaId=&start=&end=&padMs=&mode=fast|preview|accurate|gif[&download=1]`
   - Range-capable; long accurate cuts return `202 {jobId}` and progress via SSE/admin jobs; `gif` returns `image/gif` (capped at `MAX_GIF_SEC`, default 10s)
 - Admin (`X-API-Token` when configured):
+  - `GET/PUT /api/admin/reaction-models` reads and replaces `url`, `textModel`, `visionModel`
+    and `enabled`. Omit `apiKey` to keep it for the same URL or pass an empty string to clear it.
   - `GET/PUT /api/admin/config` — read/update the persisted library folders (`{"folders":["movies","tv"]}`)
   - `POST /api/admin/scan[?root=subdir]` — scans the configured folders, or one ad-hoc folder
   - `POST /api/admin/reindex` — rebuild the Meili index from SQLite

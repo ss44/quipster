@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"quipster/internal/node"
 	"quipster/internal/nodes"
 	"quipster/internal/probe"
+	"quipster/internal/reactions"
 	"quipster/internal/scan"
 	"quipster/internal/search"
 	"quipster/internal/store"
@@ -173,7 +175,7 @@ func parseDuration(s string) time.Duration {
 // registerJobHandlers wires the media-ingestion and clip handlers into the
 // job runner. Worker pools stay I/O-tuned: subtitle extraction is NFS-bound,
 // so its pool size is the throughput lever.
-func registerJobHandlers(cfg config, st *store.Store, runner *jobs.Runner, ix *indexer.Indexer, clipSvc *clips.Service, pipeline *probe.Pipeline) {
+func registerJobHandlers(ctx context.Context, cfg config, st *store.Store, runner *jobs.Runner, ix *indexer.Indexer, clipSvc *clips.Service, pipeline *probe.Pipeline, editor func() *editing.Service) {
 	// Scans never delete media. onArchived hands archived ids to the lazy
 	// de-index queue: priority -1 jobs are claimed only when nothing else is
 	// queued, so a large archive backlog trickles strictly behind
@@ -192,6 +194,34 @@ func registerJobHandlers(cfg config, st *store.Store, runner *jobs.Runner, ix *i
 	// De-indexing runs on a single dedicated worker so Meili pressure from the
 	// archive trickle stays flat regardless of backlog size.
 	runner.Register("archive_deindex", 1, ix.ArchiveJobHandler())
+	registerReactions(ctx, runner, st, editor, gate)
+}
+
+func reactionDefaults() reactions.Models {
+	models := reactions.Models{
+		URL: envStr("REACTIONS_URL", ""), Key: envStr("REACTIONS_API_KEY", ""),
+		Text: envStr("REACTIONS_TEXT_MODEL", ""), Vision: envStr("REACTIONS_VISION_MODEL", ""),
+	}
+	if err := models.Validate(); err != nil {
+		log.Printf("reaction models disabled: %v", err)
+		models = reactions.Models{}
+	}
+	return models
+}
+
+func registerReactions(ctx context.Context, runner *jobs.Runner, st *store.Store, editor func() *editing.Service, gate *jobs.Gate) {
+	worker := reactions.Worker{Store: st, Models: reactionDefaults(), Storyboard: func(ctx context.Context, id int64, start, end float64) ([]byte, error) {
+		// Share scan exclusion only during the short video read. Model latency
+		// must never hold up a scan.
+		if err := gate.BeginProbe(ctx); err != nil {
+			return nil, err
+		}
+		defer gate.EndProbe()
+		_, jpeg, err := editor().Storyboard(ctx, editing.BoardRequest{Selection: editing.Selection{MediaID: id, Start: start, End: end}, Count: 6})
+		return jpeg, err
+	}}
+	runner.Register("reactions", 1, worker.Handle)
+	go worker.Schedule(ctx)
 }
 
 // buildProbePipeline constructs the probe pipeline shared by the local job
@@ -262,8 +292,13 @@ func assembleApp(parent context.Context, cfg config, st *store.Store, ix *indexe
 	runner := jobs.NewRunner(st, "worker")
 	runner.SetJobTimeout(parseDuration(envStr("JOB_TIMEOUT", "3h")))
 	pipeline := buildProbePipeline(cfg, st)
+	// Vision may be enabled from Admin after startup. Share the renderer
+	// with MCP, but defer its initialization until either feature needs it.
+	getEditor := sync.OnceValue(func() *editing.Service {
+		return editing.New(st, clipSvc, searchSvc, cfg.mcpPublicURL, cfg.mcpExportDir)
+	})
 	if cfg.role == "all" || cfg.role == "worker" {
-		registerJobHandlers(cfg, st, runner, ix, clipSvc, pipeline)
+		registerJobHandlers(ctx, cfg, st, runner, ix, clipSvc, pipeline, getEditor)
 	}
 
 	// API-serving roles host the worker-node protocol; the janitor
@@ -279,19 +314,20 @@ func assembleApp(parent context.Context, cfg config, st *store.Store, ix *indexe
 	}
 
 	deps := api.Deps{
-		St:            st,
-		Search:        searchSvc,
-		Indexer:       ix,
-		Clips:         clipSvc,
-		Thumbs:        thumbSvc,
-		Events:        collector,
-		Runner:        runner,
-		MediaDir:      cfg.mediaDir,
-		WebFS:         web.Dist,
-		APIToken:      cfg.apiToken,
-		CacheMaxBytes: lru.MaxBytes,
-		Diagnostics:   diag,
-		Nodes:         nodeSvc,
+		St:               st,
+		Search:           searchSvc,
+		Indexer:          ix,
+		Clips:            clipSvc,
+		Thumbs:           thumbSvc,
+		Events:           collector,
+		Runner:           runner,
+		MediaDir:         cfg.mediaDir,
+		WebFS:            web.Dist,
+		APIToken:         cfg.apiToken,
+		ReactionDefaults: reactionDefaults(),
+		CacheMaxBytes:    lru.MaxBytes,
+		Diagnostics:      diag,
+		Nodes:            nodeSvc,
 	}
 	// MCP is served in two modes: streamable HTTP mounted at /mcp on API
 	// processes, and stdio for local single-process integrations (worker role
@@ -300,7 +336,7 @@ func assembleApp(parent context.Context, cfg config, st *store.Store, ix *indexe
 	var mcpSrv *mcp.Server
 	if cfg.mcpEnabled && strings.TrimSpace(cfg.mcpTokens) != "" {
 		mcpTokens := mcp.ParseTokens(cfg.mcpTokens)
-		editor := editing.New(st, clipSvc, searchSvc, cfg.mcpPublicURL, cfg.mcpExportDir)
+		editor := getEditor()
 		mcpSrv = mcp.New(mcp.Deps{
 			Editor: editor,
 			St:     st, Search: searchSvc, Indexer: ix, Clips: clipSvc, Thumbs: thumbSvc,

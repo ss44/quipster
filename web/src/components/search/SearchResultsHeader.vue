@@ -7,24 +7,24 @@
       </template>
       <template v-else-if="results">
         <span class="results-count">{{ results.totalHits }}</span>
-        <span class="results-label">{{ results.totalHits === 1 ? 'match' : 'matches' }} for</span>
+        <span class="results-label">{{ results.reactionPreview?.length ? 'dialogue ' : '' }}{{ results.totalHits === 1 ? 'match' : 'matches' }} for</span>
       </template>
       <span v-else class="results-label">Results unavailable for</span>
       <span class="results-query">“{{ query }}”</span>
       <span v-if="!loading && heroTitles" class="results-heroes">in {{ heroTitles }} {{ heroTitles === 1 ? 'title' : 'titles' }}</span>
     </div>
     <div class="results-tools">
-      <div v-if="results?.semanticAvailable" class="mode-toggle" role="group" aria-label="Search mode">
+      <div class="mode-toggle" role="group" aria-label="Search mode">
         <button
-          v-for="option in SEARCH_MODE_OPTIONS"
+          v-for="option in modes"
           :key="option.value"
           type="button"
           class="mode-btn"
-          :class="{ active: activeMode === option.value }"
-          :aria-pressed="activeMode === option.value"
+          :class="{ active: selected === option.value }"
+          :aria-pressed="selected === option.value"
           @click="emit('set-mode', option.value)"
         >
-          {{ option.label }}
+          {{ option.value === 'keyword' && !results?.semanticAvailable ? 'Dialogue' : option.label }}
         </button>
       </div>
       <div class="results-hint">
@@ -44,15 +44,20 @@ const props = defineProps<{
   query: string
   results: SearchResponse | null
   loading: boolean
+  automatic?: boolean
   activeMode: Exclude<SearchMode, ''>
 }>()
 
 const emit = defineEmits<{
-  (event: 'set-mode', value: Exclude<SearchMode, ''>): void
+  (event: 'set-mode', value: SearchMode): void
 }>()
 
+const selected = computed(() => props.automatic ? '' : props.activeMode)
+const modes = computed(() => props.results?.semanticAvailable
+  ? SEARCH_MODE_OPTIONS
+  : SEARCH_MODE_OPTIONS.filter(({ value }) => value !== 'hybrid' && value !== 'semantic'))
 const heroTitles = computed(() => heroCount(props.results?.hits))
-const hint = computed(() => searchModeHint(props.activeMode))
+const hint = computed(() => props.automatic ? 'Dialogue and reaction previews' : searchModeHint(props.activeMode))
 </script>
 
 <style scoped>
@@ -69,6 +74,7 @@ const hint = computed(() => searchModeHint(props.activeMode))
 .results-summary {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 13.5px;
 }
@@ -83,6 +89,7 @@ const hint = computed(() => searchModeHint(props.activeMode))
   color: var(--muted);
 }
 .results-query {
+  overflow-wrap: anywhere;
   color: var(--text);
   font-weight: 500;
 }
@@ -94,6 +101,7 @@ const hint = computed(() => searchModeHint(props.activeMode))
 }
 .mode-toggle {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 3px;
   gap: 2px;
   background: var(--surface-1);
