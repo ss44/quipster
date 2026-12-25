@@ -65,7 +65,12 @@ rendering, downloads and timelines. No admin access is needed.
 3. Inspect `get_storyboard` using the same selection, optionally with
    `frameCount` from 1 to 12. The JPEG tiles and `timesSec` are in row-major
    order. The default is six samples over a maximum of 60 seconds.
-   For a reaction search, inspect the footage and supply observations to
+   For library-wide candidates, call `search_quotes` with `mode: "reactions"` and
+   a query like `"bewildered"`. Inspect `reaction.source` and preview the returned
+   `mediaId`, `startSec` and `endSec` to include the lead-in before the response.
+   The parent `chunkId` can cover a different interval.
+
+   To save your own observations, inspect the footage and supply them to
    `index_visual_scenes`, for example
 
    ```json

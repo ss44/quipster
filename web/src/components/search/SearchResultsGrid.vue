@@ -10,17 +10,23 @@
   <div v-else-if="results?.hits.length" class="grid">
     <HitCard
       v-for="hit in results.hits"
-      :key="hit.chunkId"
+      :key="`${hit.chunkId}-${hit.cues[0]?.idx}`"
       :hit="hit"
       :active-mode="activeMode"
       @open-clip="emit('open-clip', $event)"
     />
   </div>
 
-  <div v-else-if="results" class="empty">
+  <div v-else-if="results && !results.reactionPreview?.length" class="empty">
     <BrandLogo :size="54" :wordmark="false" class="empty-mark" />
-    <p class="empty-title">No dialogue matched.</p>
-    <p class="empty-copy">Try fewer words, a different phrasing, or make sure the title has been scanned.</p>
+    <template v-if="activeMode === 'reactions'">
+      <p class="empty-title">No reactions matched.</p>
+      <p class="empty-copy">Try clapping, offended or bewildered. Newly indexed titles may take a while to appear.</p>
+    </template>
+    <template v-else>
+      <p class="empty-title">No dialogue matched.</p>
+      <p class="empty-copy">Try fewer words, a different phrasing, or make sure the title has been scanned.</p>
+    </template>
   </div>
 </template>
 

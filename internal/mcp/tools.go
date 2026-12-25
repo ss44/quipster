@@ -23,7 +23,7 @@ func (s *Server) addReadTools(srv *mcpsdk.Server, token string) {
 		"Queue, scan and index health summary: job counts, pause state, running scan, indexed line totals, media status counts and Meilisearch reachability.",
 		readOnly(), token, s.processingStatus)
 	addTool(srv, "search_quotes",
-		"Full-text search over indexed subtitle dialog. Returns chunk hits with media metadata, cue timestamps and thumbnail URLs, plus title-level fallback matches.",
+		"Search subtitle dialog or use mode=reactions for actions and emotions. For reactions, clip by mediaId and the returned time range to preserve the lead-in. The chunkId identifies the surrounding dialog.",
 		readOnly(), token, s.searchQuotes)
 	addTool(srv, "suggest_quotes",
 		"Autocomplete candidates for a partial dialog query.",
@@ -185,19 +185,20 @@ func (s *Server) processingStatus(_ context.Context, _ *mcpsdk.CallToolRequest, 
 //
 //nolint:govet // field grouping favors readability over optimal alignment.
 type quoteHit struct {
-	Score      float64 `json:"score"`
-	ChunkID    string  `json:"chunkId"`
-	Text       string  `json:"text"`
-	TextMarked string  `json:"textMarked,omitempty"`
-	MediaID    int64   `json:"mediaId"`
-	MediaTitle string  `json:"mediaTitle"`
-	ShowTitle  string  `json:"showTitle"`
-	Season     int     `json:"season"`
-	Episode    int     `json:"episode"`
-	Year       int     `json:"year"`
-	StartSec   float64 `json:"startSec"`
-	EndSec     float64 `json:"endSec"`
-	ThumbURL   string  `json:"thumbUrl"`
+	Reaction   *search.Evidence `json:"reaction,omitempty"`
+	Score      float64          `json:"score"`
+	ChunkID    string           `json:"chunkId"`
+	Text       string           `json:"text"`
+	TextMarked string           `json:"textMarked,omitempty"`
+	MediaID    int64            `json:"mediaId"`
+	MediaTitle string           `json:"mediaTitle"`
+	ShowTitle  string           `json:"showTitle"`
+	Season     int              `json:"season"`
+	Episode    int              `json:"episode"`
+	Year       int              `json:"year"`
+	StartSec   float64          `json:"startSec"`
+	EndSec     float64          `json:"endSec"`
+	ThumbURL   string           `json:"thumbUrl"`
 }
 
 // titleMatch is the agent-facing shape of a title-level fallback match.
@@ -218,8 +219,9 @@ type titleMatch struct {
 // toQuoteHit projects a search hit onto the agent-facing shape.
 func toQuoteHit(h search.Hit, highlight bool) quoteHit {
 	q := quoteHit{
-		Score:   h.Score,
-		ChunkID: h.ChunkID, Text: h.Text, MediaID: h.MediaID,
+		Reaction: h.Reaction,
+		Score:    h.Score,
+		ChunkID:  h.ChunkID, Text: h.Text, MediaID: h.MediaID,
 		MediaTitle: h.MediaTitle, ShowTitle: h.ShowTitle,
 		Season: h.Season, Episode: h.Episode, Year: h.Year,
 		StartSec: h.StartSec, EndSec: h.EndSec, ThumbURL: h.ThumbURL,
@@ -241,9 +243,9 @@ func toTitleMatch(t search.TitleMatch) titleMatch {
 // searchIn / searchOut are the search_quotes wire types. Highlight is a
 // pointer so an absent field keeps the default (highlighted text included).
 type searchIn struct {
-	Mode      string `json:"mode,omitempty" jsonschema:"auto, keyword, hybrid or semantic"`
+	Mode      string `json:"mode,omitempty" jsonschema:"auto, keyword, hybrid, semantic or reactions"`
 	Highlight *bool  `json:"highlight,omitempty" jsonschema:"include highlighted text (default true)"`
-	Query     string `json:"query" jsonschema:"dialog text to search for"`
+	Query     string `json:"query" jsonschema:"dialog text or reaction (e.g. clapping, offended)"`
 	Show      string `json:"show,omitempty" jsonschema:"restrict hits to this show title"`
 	Page      int    `json:"page,omitempty"`
 	PerPage   int    `json:"perPage,omitempty"`

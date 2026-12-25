@@ -544,7 +544,9 @@ async function onOpenClip(e: Event) {
       cues.value.findIndex(cue => cue.idx === scene[0].idx),
       cues.value.findIndex(cue => cue.idx === scene[scene.length - 1].idx),
     ] : [0, 0]
-    customBounds.value = null
+    // A reaction often starts in the pause before a line. Keep its exact
+    // interval until the editor chooses a different range.
+    customBounds.value = next.reaction ? { start: next.startSec, end: next.endSec } : null
     updatePreview()
   } catch (err) {
     if (requestSession !== session || !open.value) return

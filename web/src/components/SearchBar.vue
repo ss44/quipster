@@ -9,7 +9,7 @@
       aria-controls="search-suggestions"
       :aria-expanded="menuOpen ? 'true' : 'false'"
       :aria-activedescendant="activeDescendant"
-      placeholder="Search dialogue across your library…"
+      :placeholder="route.query.mode === 'reactions' ? 'Search reactions…' : 'Search dialogue or reactions…'"
       variant="solo"
       flat
       rounded="lg"
@@ -114,12 +114,18 @@ watch(
   { immediate: true },
 )
 
+watch(() => route.query.mode, () => {
+  window.clearTimeout(timer)
+  suggestions.value = []
+  closeMenu()
+})
+
 function onInput(value: string | null) {
   query.value = value ?? ''
   active.value = 0
   window.clearTimeout(timer)
   const text = query.value.trim()
-  if (text.length < 2) {
+  if (text.length < 2 || route.query.mode === 'reactions') {
     suggestions.value = []
     menuOpen.value = false
     return
@@ -127,7 +133,7 @@ function onInput(value: string | null) {
   timer = window.setTimeout(async () => {
     // A late reply must never surface for a query the user already moved past
     // or a field they already left, so re-check before and after the fetch.
-    const stale = () => text !== query.value.trim() || !fieldFocused()
+    const stale = () => route.query.mode === 'reactions' || text !== query.value.trim() || !fieldFocused()
     if (stale()) return
     try {
       const res = await api.suggest(text)

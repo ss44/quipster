@@ -19,6 +19,7 @@
         :results="results"
         :loading="loading"
         :active-mode="activeMode"
+        :automatic="!mode"
         @set-mode="setMode"
         @open-clip="openClip"
       />
@@ -57,10 +58,10 @@ watch(
 // picks a mode explicitly, so the toggle reflects the first response too.
 const activeMode = computed(() => activeSearchMode(mode.value, results.value))
 
-function setMode(value: Exclude<SearchMode, ''>) {
+function setMode(value: SearchMode) {
   if (mode.value === value) return
   page.value = 1
-  void router.replace({ name: 'search', query: { q: query.value, mode: value } })
+  void router.replace({ name: 'search', query: { q: query.value, mode: value || undefined } })
 }
 
 onMounted(() => {
@@ -92,7 +93,9 @@ const error = ref('')
 const page = ref(1)
 const query = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
 
+let request = 0
 async function load() {
+  const current = ++request
   if (!query.value) {
     results.value = null
     return
@@ -100,11 +103,14 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    results.value = await api.search(query.value, '', page.value, mode.value)
+    const response = await api.search(query.value, '', page.value, mode.value)
+    if (current === request) results.value = response
   } catch (err) {
+    if (current !== request) return
+    results.value = null
     error.value = (err as Error).message
   } finally {
-    loading.value = false
+    if (current === request) loading.value = false
   }
 }
 

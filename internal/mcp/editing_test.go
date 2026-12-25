@@ -30,7 +30,7 @@ func TestEditingDiscovery(t *testing.T) {
 	}
 	c := structured[editing.Capabilities](t, callTool(t, read, "get_capabilities", map[string]any{}))
 	require.False(t, c.CanClip)
-	require.Equal(t, []string{"keyword"}, c.SearchModes)
+	require.Equal(t, []string{"keyword", "reactions"}, c.SearchModes)
 	a, b := indexer.DocID(fx.id, 0, 1), indexer.DocID(fx.id, 2, 3)
 	fx.fake.hits = []map[string]any{{"id": a, "_rankingScore": 0.8}, {"id": b, "_rankingScore": 0.6}}
 	fx.fake.total, fx.fake.pages = 2, 2

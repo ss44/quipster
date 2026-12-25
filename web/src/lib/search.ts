@@ -2,7 +2,7 @@
 // these so formatting, mode resolution and match grouping stay consistent
 // without duplicating logic in templates.
 
-import type { Hit, Quote, SearchMode, SearchResponse } from '../api'
+import type { Hit, Quote, ReactionSource, SearchMode, SearchResponse } from '../api'
 
 /** A compact "results by title" row. */
 export interface TitleMatchSummary {
@@ -12,10 +12,24 @@ export interface TitleMatchSummary {
 }
 
 /** Selectable retrieval modes, in the order shown in the toggle. */
-export const SEARCH_MODE_OPTIONS: { value: Exclude<SearchMode, ''>; label: string }[] = [
+export const SEARCH_MODE_OPTIONS: { value: SearchMode; label: string }[] = [
+  { value: '', label: 'All' },
   { value: 'keyword', label: 'Keyword' },
   { value: 'hybrid', label: 'Hybrid' },
   { value: 'semantic', label: 'Semantic' },
+  { value: 'reactions', label: 'Reactions' },
+]
+
+export const REACTION_SOURCES: Record<ReactionSource, string> = {
+  caption: 'Captioned',
+  inferred: 'Inferred from words',
+  model: 'AI · Transcript',
+  visual: 'AI · Visual',
+  semantic: 'Similar dialogue',
+}
+
+export const REACTION_EXAMPLES = [
+  'Dumbfounded', 'Clapping', 'Offended', 'Bewildered', 'Eye roll', 'Awkward',
 ]
 
 /**
@@ -23,7 +37,7 @@ export const SEARCH_MODE_OPTIONS: { value: Exclude<SearchMode, ''>; label: strin
  * back to an empty mode so the server can choose its default.
  */
 export function searchModeFromQuery(value: unknown): SearchMode {
-  return value === 'keyword' || value === 'hybrid' || value === 'semantic' ? value : ''
+  return value === 'keyword' || value === 'hybrid' || value === 'semantic' || value === 'reactions' ? value : ''
 }
 
 /**
@@ -37,12 +51,14 @@ export function activeSearchMode(
 ): Exclude<SearchMode, ''> {
   if (selected) return selected
   const executed = response?.mode
-  return executed === 'semantic' || executed === 'hybrid' ? executed : 'keyword'
+  return executed === 'semantic' || executed === 'hybrid' || executed === 'reactions' ? executed : 'keyword'
 }
 
 /** One-line explanation of the active retrieval strategy. */
 export function searchModeHint(mode: Exclude<SearchMode, ''>): string {
   switch (mode) {
+    case 'reactions':
+      return 'Preview inferred reactions to check the expression'
     case 'semantic':
       return 'Matches dialogue with similar meaning'
     case 'hybrid':

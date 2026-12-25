@@ -15,6 +15,7 @@ import (
 	"quipster/internal/indexer"
 	"quipster/internal/jobs"
 	"quipster/internal/nodes"
+	"quipster/internal/reactions"
 	"quipster/internal/search"
 	"quipster/internal/store"
 	"quipster/internal/thumbs"
@@ -26,18 +27,19 @@ import (
 //
 //nolint:govet // field grouping favors readability over optimal alignment.
 type Deps struct {
-	WebFS      fs.FS
-	St         *store.Store
-	Search     *search.Service
-	Indexer    *indexer.Indexer
-	Clips      *clips.Service
-	Thumbs     *thumbs.Service
-	Events     *events.Collector
-	Runner     *jobs.Runner
-	ScanTicker func() // enqueues a scan job if none active; called for POST /scan
-	MediaDir   string
-	SubsDir    string
-	APIToken   string
+	WebFS            fs.FS
+	St               *store.Store
+	Search           *search.Service
+	Indexer          *indexer.Indexer
+	Clips            *clips.Service
+	Thumbs           *thumbs.Service
+	Events           *events.Collector
+	Runner           *jobs.Runner
+	ScanTicker       func() // enqueues a scan job if none active; called for POST /scan
+	MediaDir         string
+	SubsDir          string
+	APIToken         string
+	ReactionDefaults reactions.Models
 	// CacheMaxBytes is the configured clip-cache quota from CACHE_MAX_GB;
 	// zero means unlimited and is reported as such by the admin config.
 	CacheMaxBytes int64
@@ -128,6 +130,8 @@ func Router(d Deps) http.Handler {
 		r.Post("/api/admin/scan", d.handleScan)
 		r.Get("/api/admin/config", d.handleConfigGet)
 		r.Put("/api/admin/config", d.handleConfigPut)
+		r.Get("/api/admin/reaction-models", d.handleReactionModelsGet)
+		r.Put("/api/admin/reaction-models", d.handleReactionModelsPut)
 		r.Post("/api/admin/reindex", d.handleReindex)
 		r.Post("/api/admin/reprobe", d.handleReprobe)
 		r.Post("/api/admin/media/{id}/restore", d.handleMediaRestore)
